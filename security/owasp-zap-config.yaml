@@ -1,0 +1,80 @@
+# OWASP ZAP Automation Framework Configuration
+# https://www.zaproxy.org/docs/automate/automation-framework/
+
+env:
+  contexts:
+    - name: flood-relief-platform
+      urls:
+        - http://localhost:3000
+      includePaths:
+        - http://localhost:3000/.*
+      excludePaths:
+        - http://localhost:3000/api/auth/.*
+        - http://localhost:3000/_next/.*
+      authentication:
+        method: form
+        parameters:
+          loginUrl: http://localhost:3000/coordinator/login
+          loginRequestData: email={%username%}&password={%password%}
+        verification:
+          method: response
+          loggedInRegex: '\Qdashboard\E'
+          loggedOutRegex: '\Qlogin\E'
+      users:
+        - name: coordinator
+          credentials:
+            username: ${TEST_COORDINATOR_EMAIL}
+            password: ${TEST_COORDINATOR_PASSWORD}
+
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+  vars:
+    base_url: http://localhost:3000
+
+jobs:
+  - type: spider
+    parameters:
+      context: flood-relief-platform
+      user: coordinator
+      url: ${base_url}
+      maxDuration: 10
+      maxDepth: 5
+      maxChildren: 10
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: activeScan
+    parameters:
+      context: flood-relief-platform
+      user: coordinator
+      policy: API-Minimal
+      maxRuleDurationInMins: 5
+      maxScanDurationInMins: 30
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: security/zap-reports
+      reportFile: zap-report-${timestamp}.html
+      reportTitle: Flood Relief Platform Security Scan
+      reportDescription: OWASP ZAP security scan results
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: security/zap-reports
+      reportFile: zap-report-${timestamp}.json
+
+# Alert filters
+alertFilters:
+  - ruleId: 10021 # X-Content-Type-Options Header Missing
+    newRisk: Info
+  - ruleId: 10020 # X-Frame-Options Header Not Set
+    newRisk: Info
+  - ruleId: 10096 # Timestamp Disclosure
+    newRisk: Info
